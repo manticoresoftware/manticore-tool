@@ -1,0 +1,36 @@
+# Composer
+/vendor/
+
+# Temporary files
+*.log
+*.tmp
+*.lock
+auth.json
+auth.tmp
+searchd.log.auth
+
+# Test artifacts
+/phpunit.xml
+/coverage/
+.phpunit.result.cache
+
+# IDE and editor files
+.idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+
+# System files
+.DS_Store
+Thumbs.db
+
+# Build and cache files
+/cache/
+/tmp/
+/var/
+
+# PHPStan cache
+/phpstan.cache
+
+# PHP_CodeSniffer reports
+/phpcs-report.xml

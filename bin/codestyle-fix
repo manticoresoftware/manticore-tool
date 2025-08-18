@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+./vendor/bin/phpcbf -q -v --no-cache -s --standard="$(pwd)/ruleset.xml" src/ tests/
