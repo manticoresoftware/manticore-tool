@@ -17,7 +17,14 @@ use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * Integration tests for external system interactions in Manticore services.
+ * @covers \Manticore\Service\HttpService::__construct
  * @covers \Manticore\Service\HttpService::isManticoreRunning
+ * @covers \Manticore\Service\AuthService::__construct
+ * @covers \Manticore\Service\AuthService::initializePaths
+ * @covers \Manticore\Service\AuthService::getHttpPort
+ * @covers \Manticore\Service\AuthService::isAuthEnabled
+ * @covers \Manticore\Service\AuthService::parseHttpPort
+ * @covers \Manticore\Service\AuthService::checkAuthEnabled
  * @covers \Manticore\Service\AuthService::acquireLock
  * @covers \Manticore\Service\AuthService::releaseLock
  * @covers \Manticore\Service\AuthService::readAuthTmp
@@ -180,9 +187,16 @@ EOT
 		$releaseMethod->invoke($authService, $lockHandle);
 	}
 
+	/**
+	 * @throws \ReflectionException
+	 */
 	public function testLockFailure(): void {
 		$lockFile = $this->tempDir . '/auth.lock';
 		$lockHandle = fopen($lockFile, 'w');
+
+		if ($lockHandle === false) {
+			$this->fail('Unable to create lock file');
+		}
 		flock($lockHandle, LOCK_EX);
 
 		$authService = new AuthService();
@@ -200,7 +214,7 @@ EOT
 		$method = $reflection->getMethod('acquireLock');
 		$method->setAccessible(true);
 		$result = $method->invoke($authService, $output);
-		$this->assertFalse($result);
+		$this->assertNull($result);
 
 		flock($lockHandle, LOCK_UN);
 		fclose($lockHandle);

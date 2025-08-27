@@ -2,7 +2,6 @@
 
 namespace Manticore\Tests\Unit;
 
-use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
@@ -28,7 +27,7 @@ final class HttpServiceTest extends TestCase
 	/**
 	 * Tests isManticoreRunning with HTTP 200 response.
 	 */
-  	public function testIsManticoreRunningStatus200(): void {
+	public function testIsManticoreRunningStatus200(): void {
 		$mock = new MockHandler(
 			[
 			new Response(200, ['Content-Type' => 'application/json'], '{"status":"ok"}'),
@@ -45,7 +44,7 @@ final class HttpServiceTest extends TestCase
 	/**
 	 * Tests isManticoreRunning with HTTP 400 response.
 	 */
-  	public function testIsManticoreRunningStatus400(): void {
+	public function testIsManticoreRunningStatus400(): void {
 		$mock = new MockHandler(
 			[
 			new Response(400, ['Content-Type' => 'application/json'], '{"error":"Bad request"}'),
@@ -62,7 +61,7 @@ final class HttpServiceTest extends TestCase
 	/**
 	 * Tests isManticoreRunning with HTTP 401 response.
 	 */
-  	public function testIsManticoreRunningStatus401(): void {
+	public function testIsManticoreRunningStatus401(): void {
 		$mock = new MockHandler(
 			[
 			new Response(401, ['Content-Type' => 'application/json'], '{"error":"Unauthorized"}'),
@@ -84,7 +83,7 @@ final class HttpServiceTest extends TestCase
 	/**
 	 * Tests isManticoreRunning with HTTP 403 response.
 	 */
-  	public function testIsManticoreRunningStatus403(): void {
+	public function testIsManticoreRunningStatus403(): void {
 		$mock = new MockHandler(
 			[
 			new Response(403, ['Content-Type' => 'application/json'], '{"error":"Forbidden"}'),
@@ -106,7 +105,7 @@ final class HttpServiceTest extends TestCase
 	/**
 	 * Tests isManticoreRunning with HTTP 429 response.
 	 */
-  	public function testIsManticoreRunningStatus429(): void {
+	public function testIsManticoreRunningStatus429(): void {
 		$mock = new MockHandler(
 			[
 			new Response(429, ['Content-Type' => 'application/json'], '{"error":"Too many requests"}'),
@@ -128,7 +127,7 @@ final class HttpServiceTest extends TestCase
 	/**
 	 * Tests isManticoreRunning with a connection failure.
 	 */
-  	public function testIsManticoreRunningConnectionFailure(): void {
+	public function testIsManticoreRunningConnectionFailure(): void {
 		$mock = new MockHandler(
 			[
 			new RequestException('Connection refused', new Request('GET', 'http://127.0.0.1:9308/')),
@@ -150,7 +149,7 @@ final class HttpServiceTest extends TestCase
 	/**
 	 * Tests isManticoreRunning with an invalid HTTP port.
 	 */
-  	public function testIsManticoreRunningInvalidPort(): void {
+	public function testIsManticoreRunningInvalidPort(): void {
 		$mock = new MockHandler(
 			[
 			new RequestException('Invalid port', new Request('GET', 'http://127.0.0.1:9308/')),

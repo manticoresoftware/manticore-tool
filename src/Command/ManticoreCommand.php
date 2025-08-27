@@ -39,9 +39,13 @@ final class ManticoreCommand extends Command
 	protected function configure(): void {
 		$this
 			->setDescription('Manticore Search Management Tool')
-			->addOption('config', 'c', InputOption::VALUE_REQUIRED, 'Path to Manticore Search configuration file')
-			->addArgument('operation', InputArgument::REQUIRED, 'Operation to execute (e.g., user add, permission list)')
-			->addArgument('arguments', InputArgument::IS_ARRAY, 'Arguments for the operation');
+			->addOption(
+				'config', 'c', InputOption::VALUE_REQUIRED,
+				'Path to Manticore Search configuration file'
+			)->addArgument(
+				'operation', InputArgument::REQUIRED,
+				'Operation to execute (e.g., user add, permission list)'
+			)->addArgument('arguments', InputArgument::IS_ARRAY, 'Arguments for the operation');
 	}
 
 	/**
@@ -52,9 +56,13 @@ final class ManticoreCommand extends Command
 	 * @return int Command status (0 for success, 1 for failure)
 	 */
 	protected function execute(InputInterface $input, OutputInterface $output): int {
-		$this->authService->initializePaths((string)$input->getOption('config'), $output);
-		$commandParts = explode(' ', (string)$input->getArgument('operation'));
-		$mainCommand = $commandParts[0] ?? '';
+		$configOption = $input->getOption('config');
+		$config = is_string($configOption) ? $configOption : '';
+		$this->authService->initializePaths($config, $output);
+		$operationArg = $input->getArgument('operation');
+		$operation = is_string($operationArg) ? $operationArg : '';
+		$commandParts = explode(' ', $operation);
+		$mainCommand = $commandParts[0];
 		$subCommand = $commandParts[1] ?? '';
 
 		if ($mainCommand === '' || in_array($mainCommand, ['-h', '--help'], true)) {
@@ -130,6 +138,7 @@ final class ManticoreCommand extends Command
 	 * @return int Command status (0 for success, 1 for failure)
 	 */
 	private function addUser(InputInterface $input, OutputInterface $output): int {
+		/** @var array<string> $args */
 		$args = $input->getArgument('arguments');
 		if (empty($args)) {
 			$output->writeln('ERROR: Username is required.');
@@ -146,9 +155,9 @@ final class ManticoreCommand extends Command
 
 		$result = $this->authService->addUser($username, $password, $output);
 		if ($result !== Command::SUCCESS) {
-             $output->writeln("Failed to add user '{$username}': User already exists");
+			 $output->writeln("Failed to add user '{$username}': User already exists");
 		} else {
-             $output->writeln("Added user '{$username}'");
+			 $output->writeln("Added user '{$username}'");
 		}
 		return $result;
 	}
@@ -160,6 +169,7 @@ final class ManticoreCommand extends Command
 	 * @return int Command status (0 for success, 1 for failure)
 	 */
 	private function generateToken(InputInterface $input, OutputInterface $output): int {
+		/** @var array<string> $args */
 		$args = $input->getArgument('arguments');
 		if (empty($args)) {
 			$output->writeln('ERROR: Username is required.');
@@ -182,6 +192,7 @@ final class ManticoreCommand extends Command
 	 * @return int Command status (0 for success, 1 for failure)
 	 */
 	private function updatePassword(InputInterface $input, OutputInterface $output): int {
+		/** @var array<string> $args */
 		$args = $input->getArgument('arguments');
 		if (empty($args)) {
 			$output->writeln('ERROR: Username is required.');
@@ -196,8 +207,7 @@ final class ManticoreCommand extends Command
 			return Command::FAILURE;
 		}
 
-		$result = $this->authService->updatePassword($username, $password, $output);
-		return $result;
+		return $this->authService->updatePassword($username, $password, $output);
 	}
 
 	/**
@@ -207,6 +217,7 @@ final class ManticoreCommand extends Command
 	 * @return int Command status (0 for success, 1 for failure)
 	 */
 	private function deleteUser(InputInterface $input, OutputInterface $output): int {
+		/** @var array<string> $args */
 		$args = $input->getArgument('arguments');
 		if (empty($args)) {
 			$output->writeln('ERROR: Username is required.');
@@ -214,8 +225,7 @@ final class ManticoreCommand extends Command
 		}
 		$username = $args[0];
 
-		$result = $this->authService->deleteUser($username, $output);
-		return $result;
+		return $this->authService->deleteUser($username, $output);
 	}
 
 	/**
@@ -225,6 +235,7 @@ final class ManticoreCommand extends Command
 	 */
 	private function listUsers(OutputInterface $output): int {
 		$data = $this->authService->readAuthData($output);
+		/** @var array{users: array<array{username: string}>, permissions: array<mixed>} $data */
 		$output->writeln('+-------------+');
 		$output->writeln('| username    |');
 		$output->writeln('+-------------+');
@@ -242,6 +253,7 @@ final class ManticoreCommand extends Command
 	 * @return int Command status (0 for success, 1 for failure)
 	 */
 	private function addPermission(InputInterface $input, OutputInterface $output): int {
+		/** @var array<string> $args */
 		$args = $input->getArgument('arguments');
 		$options = [
 			'user' => null,
@@ -271,7 +283,7 @@ final class ManticoreCommand extends Command
 			return Command::FAILURE;
 		}
 
-		$result = $this->authService->addPermission(
+		return $this->authService->addPermission(
 			$options['user'],
 			$options['action'],
 			$options['target'],
@@ -279,7 +291,6 @@ final class ManticoreCommand extends Command
 			$options['budget'],
 			$output
 		);
-		return $result;
 	}
 
 	/**
@@ -289,6 +300,7 @@ final class ManticoreCommand extends Command
 	 * @return int Command status (0 for success, 1 for failure)
 	 */
 	private function deletePermission(InputInterface $input, OutputInterface $output): int {
+		/** @var array<string> $args */
 		$args = $input->getArgument('arguments');
 		$options = [
 			'user' => null,
@@ -310,10 +322,9 @@ final class ManticoreCommand extends Command
 			return Command::FAILURE;
 		}
 
-		$result = $this->authService->deletePermission(
+		return $this->authService->deletePermission(
 			$options['user'], $options['action'], $options['target'], $output
 		);
-		return $result;
 	}
 
 	/**
@@ -323,6 +334,7 @@ final class ManticoreCommand extends Command
 	 */
 	private function listPermissions(OutputInterface $output): int {
 		$data = $this->authService->readAuthData($output);
+		/** @var array{users: array<mixed>, permissions: array<array{username: string, action: string, target: string, allow: bool, budget?: array<mixed>}>} $data */
 		$output->writeln('+-------------+--------+---------------+-------+--------------------------+');
 		$output->writeln('| username    | action | target        | allow | budget                   |');
 		$output->writeln('+-------------+--------+---------------+-------+--------------------------+');
@@ -411,50 +423,78 @@ EOT
 	 * @return string Password
 	 */
 	private function readPassword(InputInterface $input, OutputInterface $output, string $prompt): string {
-		// Try reading from input stream first (works with CommandTester)
-		if ($input->isInteractive()) {
+		$password = $this->tryReadFromInteractiveInput($input, $output, $prompt);
+		if ($password !== '') {
+			return $password;
+		}
+
+		$password = $this->tryReadFromInputStream($input);
+		if ($password !== '') {
+			return $password;
+		}
+
+		$password = $this->tryReadFromStdin();
+		if ($password !== '') {
+			return $password;
+		}
+
+		return '';
+	}
+
+	private function tryReadFromInteractiveInput(
+		InputInterface $input,
+		OutputInterface $output,
+		string $prompt
+	): string {
+		if (!$input->isInteractive()) {
+			return '';
+		}
+
+		try {
+			/** @var \Symfony\Component\Console\Helper\QuestionHelper $helper */
 			$helper = $this->getHelper('question');
 			$question = new Question($prompt);
 			$question->setHidden(true);
-
-			try {
-				$password = $helper->ask($input, $output, $question);
-				if ($password !== null && $password !== '') {
-					return $password;
-				}
-			} catch (\Exception $e) {
-				// Interactive input failed, try stream
-			}
+			$password = $helper->ask($input, $output, $question);
+			return is_string($password) && $password !== '' ? $password : '';
+		} catch (\Exception $e) {
+			return '';
 		}
+	}
 
-		// Try reading from input stream
+	private function tryReadFromInputStream(InputInterface $input): string {
+		if (!method_exists($input, 'getStream')) {
+			return '';
+		}
 		$stream = $input->getStream();
-		if ($stream) {
-            $read = fgets($stream, 4096);
-            if ($read !== false) {
-                $password = trim($read);
-                if (!empty($password)) {
-                    return $password;
-                }
-            }
+		if (!$stream) {
+			return '';
 		}
 
-		// Try reading from STDIN
+		$read = fgets($stream, 4096);
+		if ($read === false) {
+			return '';
+		}
+
+		$password = trim($read);
+		return !empty($password) ? $password : '';
+	}
+
+	private function tryReadFromStdin(): string {
 		$stdin = fopen('php://stdin', 'r');
-		if ($stdin) {
-			stream_set_blocking($stdin, false);
-			$input = fgets($stdin, 4096);
-			fclose($stdin);
-
-			if ($input !== false) {
-				$password = trim($input);
-				if (!empty($password)) {
-					return $password;
-				}
-			}
+		if (!$stdin) {
+			return '';
 		}
 
-		// If no password available, return empty string (will be validated later)
-		return '';
+		stream_set_blocking($stdin, false);
+		$input = fgets($stdin, 4096);
+		fclose($stdin);
+
+		if ($input === false) {
+			return '';
+		}
+
+		$password = trim($input);
+		return !empty($password) ? $password : '';
 	}
 }

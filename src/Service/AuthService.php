@@ -42,7 +42,7 @@ class AuthService
 		$this->httpPort = $this->parseHttpPort($this->configPath);
 		$this->authEnabled = $this->checkAuthEnabled($this->configPath);
 
-		$configContent = file_exists($this->configPath) ? file_get_contents($this->configPath) : '';
+		$configContent = file_exists($this->configPath) ? (file_get_contents($this->configPath) ?: '') : '';
 		if (preg_match('/auth\s*:\s*([^\s]+)/', $configContent, $matches)) {
 			$this->authPath = $matches[1] === 'true' || $matches[1] === '1'
 				? dirname($this->configPath).'/auth.json' : $matches[1];
@@ -83,7 +83,7 @@ class AuthService
 	/**
 	 * Acquires a lock on the authentication data to prevent concurrent modifications.
 	 * @param OutputInterface $output Output interface for error messages
-	 * @return resource|bool File handle on success, false on failure
+	 * @return mixed File handle on success, null on failure
 	 */
 	public function acquireLock(OutputInterface $output):mixed {
 		if (!$this->filesystem->exists($this->dataDir)) {
@@ -92,21 +92,24 @@ class AuthService
 
 		$lockHandle = @fopen($this->lockFile, 'w');
 		if ($lockHandle === false || !flock($lockHandle, LOCK_EX | LOCK_NB)) {
+			if ($lockHandle !== false) {
+				fclose($lockHandle);
+			}
 			$output->writeln(
 				"ERROR: Unable to acquire lock at '{$this->lockFile}'. ".
 				'Another process might be modifying authentication data. Please try again later.'
 			);
-			return false;
+			return null;
 		}
 		return $lockHandle;
 	}
 
 	/**
 	 * Releases the lock on the authentication data.
-	 * @param resource|bool $lockHandle File handle to release
+	 * @param mixed $lockHandle File handle to release
 	 */
 	public function releaseLock(mixed $lockHandle):void {
-		if (!$lockHandle) {
+		if (!$lockHandle || !is_resource($lockHandle)) {
 			return;
 		}
 
@@ -119,10 +122,8 @@ class AuthService
 	 * Reads authentication data from auth.json or auth.tmp.
 	 * @param OutputInterface $output Output interface for error messages
 	 * @param int $timeoutSeconds Timeout for reading auth.tmp in seconds
-	 * @return array{users: array<array{username: string, salt: string,
-	 *     hashes: array{password_sha1_no_salt: string, password_sha256:
-	 *     string, bearer_sha256: string}>, permissions: array<array{
-	 *     username: string, action: string, target: string,
+	 * @return array{users: array<array{username: string, salt: string, hashes: array<mixed>}>,
+	 *     permissions: array<array{username: string, action: string, target: string,
 	 *     allow: bool, budget?: array<string, int>}>}
 	 */
 	public function readAuthData(OutputInterface $output, int $timeoutSeconds = 5):array {
@@ -131,7 +132,16 @@ class AuthService
 		}
 
 		if (file_exists($this->authPath)) {
-			return json_decode(file_get_contents($this->authPath), true) ?: ['users' => [], 'permissions' => []];
+			$content = file_get_contents($this->authPath);
+			if ($content === false) {
+				return ['users' => [], 'permissions' => []];
+			}
+			$json = json_decode($content, true);
+			if (is_array($json)) {
+				/** @var array{users: array<array{username: string, salt: string, hashes: array<mixed>}>, permissions: array<array{username: string, action: string, target: string, allow: bool, budget?: array<string, int>}>} $json */
+				return $json;
+			}
+			return ['users' => [], 'permissions' => []];
 		}
 		return ['users' => [], 'permissions' => []];
 	}
@@ -148,6 +158,7 @@ class AuthService
 		string $password,
 		OutputInterface $output
 	):int {
+		/** @var array{users: array<array{username: string, salt: string, hashes: array<mixed>}>, permissions: array<array{username: string, action: string, target: string, allow: bool, budget?: array<string, int>}>} $data */
 		$data = $this->readAuthData($output);
 		foreach ($data['users'] as $user) {
 			if ($user['username'] === $username) {
@@ -175,6 +186,7 @@ class AuthService
 	 */
 	public function generateUserToken(string $username, OutputInterface $output):array {
 		$data = $this->readAuthData($output);
+		/** @var array{users: array<array{username: string, salt: string, hashes: array<mixed>}>, permissions: array<array{username: string, action: string, target: string, allow: bool, budget?: array<string, int>}>} $data */
 		$userIndex = array_search($username, array_column($data['users'], 'username'), true);
 		if ($userIndex === false) {
 			$output->writeln("ERROR: User '{$username}' does not exist.");
@@ -204,6 +216,7 @@ class AuthService
 		OutputInterface $output
 	):int {
 		$data = $this->readAuthData($output);
+		/** @var array{users: array<array{username: string, salt: string, hashes: array<mixed>}>, permissions: array<array{username: string, action: string, target: string, allow: bool, budget?: array<string, int>}>} $data */
 		$userIndex = array_search($username, array_column($data['users'], 'username'), true);
 		if ($userIndex === false) {
 			$output->writeln("ERROR: User '{$username}' does not exist.");
@@ -224,6 +237,7 @@ class AuthService
 	 */
 	public function deleteUser(string $username, OutputInterface $output):int {
 		$data = $this->readAuthData($output);
+		/** @var array{users: array<array{username: string, salt: string, hashes: array<mixed>}>, permissions: array<array{username: string, action: string, target: string, allow: bool, budget?: array<string, int>}>} $data */
 		$userIndex = array_search($username, array_column($data['users'], 'username'), true);
 		if ($userIndex === false) {
 			$output->writeln("ERROR: User '{$username}' does not exist.");
@@ -257,6 +271,7 @@ class AuthService
 		OutputInterface $output
 	):int {
 		$data = $this->readAuthData($output);
+		/** @var array{users: array<array{username: string, salt: string, hashes: array<mixed>}>, permissions: array<array{username: string, action: string, target: string, allow: bool, budget?: array<mixed>}>} $data */
 
 		// Check if user exists
 		$userIndex = array_search($username, array_column($data['users'], 'username'), true);
@@ -305,6 +320,7 @@ class AuthService
 		OutputInterface $output
 	):int {
 		$data = $this->readAuthData($output);
+		/** @var array{users: array<array{username: string, salt: string, hashes: array<mixed>}>, permissions: array<array{username: string, action: string, target: string, allow: bool, budget?: array<string, int>}>} $data */
 
 		// Check if user exists
 		$userIndex = array_search($username, array_column($data['users'], 'username'), true);
@@ -353,6 +369,9 @@ class AuthService
 			return '127.0.0.1:9308';
 		}
 		$configContent = file_get_contents($configPath);
+		if ($configContent === false) {
+			return '127.0.0.1:9308';
+		}
 		if (preg_match('/listen\s*=\s*(\S+):http/', $configContent, $matches)) {
 			return $matches[1];
 		}
@@ -369,6 +388,9 @@ class AuthService
 			return false;
 		}
 		$configContent = file_get_contents($configPath);
+		if ($configContent === false) {
+			return false;
+		}
 		if (preg_match('/auth\s*=\s*(true|1)/i', $configContent) === 1) {
 			return true;
 		}
@@ -379,10 +401,7 @@ class AuthService
 	 * Reads authentication data from the temporary auth file (RT Mode).
 	 * @param OutputInterface $output Output interface for error messages
 	 * @param int $timeoutSeconds Timeout in seconds
-	 * @return array{users: array<array{
-	 *     username: string, salt: string,
-	 *     hashes: array{password_sha1_no_salt: string,
-	 *     password_sha256: string, bearer_sha256: string}>,
+	 * @return array{users: array<array{username: string, salt: string, hashes: array<mixed>}>,
 	 *     permissions: array<array{username: string, action: string,
 	 *     target: string, allow: bool, budget?: array<string, int>}>}
 	 */
@@ -394,13 +413,19 @@ class AuthService
 		while (time() - $start < $timeoutSeconds) {
 			if (file_exists($this->authTmpFile) && filesize($this->authTmpFile) > 0) {
 				$content = file_get_contents($this->authTmpFile);
+				if ($content === false) {
+					$output->writeln('ERROR: Failed to read auth tmp file');
+					$this->filesystem->remove($this->authTmpFile);
+					return ['users' => [], 'permissions' => []];
+				}
 				$json = json_decode($content, true);
-				if ($json) {
-					return $json ?: ['users' => [], 'permissions' => []];
+				if (is_array($json)) {
+					/** @var array{users: array<array{username: string, salt: string, hashes: array<mixed>}>, permissions: array<array{username: string, action: string, target: string, allow: bool, budget?: array<string, int>}>} $json */
+					return $json;
 				}
 				$output->writeln("ERROR: {$content}");
 				$this->filesystem->remove($this->authTmpFile);
-				return [];
+				return ['users' => [], 'permissions' => []];
 			}
 			sleep(1);
 		}
@@ -411,12 +436,7 @@ class AuthService
 
 	/**
 	 * Writes authentication data to auth.json or auth.tmp.
-	 * @param array{users: array<array{username: string, salt: string,
-	 *     hashes: array{password_sha1_no_salt: string,
-	 *     password_sha256: string, bearer_sha256: string}>,
-	 *     permissions: array<array{username: string, action: string,
-	 *     target: string, allow: bool,
-	 *     budget?: array<string, int>}>} $data Authentication data
+	 * @param array<mixed> $data Authentication data
 	 * @param OutputInterface $output Output interface for messages
 	 * @return int Command status (0 for success, 1 for failure)
 	 * @throws RuntimeException If Buddy reports an error in RT Mode
@@ -426,7 +446,12 @@ class AuthService
 			return $this->writeAuthTmp($data, $output);
 		}
 
-		$this->filesystem->dumpFile($this->authPath, json_encode($data, JSON_PRETTY_PRINT));
+		$jsonData = json_encode($data, JSON_PRETTY_PRINT);
+		if ($jsonData === false) {
+			$output->writeln('ERROR: Failed to encode auth data');
+			return Command::FAILURE;
+		}
+		$this->filesystem->dumpFile($this->authPath, $jsonData);
 		$this->filesystem->chmod($this->authPath, 0600);
 		$output->writeln("Successfully wrote to auth file: {$this->authPath}");
 		return Command::SUCCESS;
@@ -434,11 +459,7 @@ class AuthService
 
 	/**
 	 * Writes authentication data to auth.tmp (RT Mode).
-	 * @param array{users: array<array{username: string, salt: string,
-	 *     hashes: array{password_sha1_no_salt: string, password_sha256: string,
-	 *     bearer_sha256: string}>, permissions: array<array{username: string,
-	 *     action: string, target: string, allow: bool,
-	 *     budget?: array<string, int>}>} $data Authentication data
+	 * @param array<mixed> $data Authentication data
 	 * @param OutputInterface $output Output interface for messages
 	 * @param int $timeoutSeconds Timeout in seconds
 	 * @return int Command status (0 for success, 1 for failure)
@@ -449,13 +470,23 @@ class AuthService
 		OutputInterface $output,
 		int $timeoutSeconds = 5
 	):int {
-		$this->filesystem->dumpFile($this->authTmpFile, json_encode($data, JSON_PRETTY_PRINT));
+		$jsonData = json_encode($data, JSON_PRETTY_PRINT);
+		if ($jsonData === false) {
+			$output->writeln('ERROR: Failed to encode auth data');
+			return Command::FAILURE;
+		}
+		$this->filesystem->dumpFile($this->authTmpFile, $jsonData);
 		$this->filesystem->chmod($this->authTmpFile, 0600);
 		$output->writeln("Successfully wrote to temporary auth file: {$this->authTmpFile}");
 
 		$start = time();
 		while (time() - $start < $timeoutSeconds && file_exists($this->authTmpFile)) {
 			$content = file_get_contents($this->authTmpFile);
+			if ($content === false) {
+				$output->writeln('ERROR: Failed to read auth tmp file');
+				$this->filesystem->remove($this->authTmpFile);
+				throw new RuntimeException('Failed to read auth tmp file');
+			}
 			if (!json_decode($content, true)) {
 				$output->writeln("ERROR: {$content}");
 				$this->filesystem->remove($this->authTmpFile);
@@ -504,7 +535,7 @@ class AuthService
 	/**
 	 * Checks for permission conflicts.
 	 * @param array<array{username: string, action: string, target: string,
-	 *     allow: bool, budget?: array<string, int>}> $permissions Existing permissions
+	 *     allow: bool, budget?: array<mixed>}> $permissions Existing permissions
 	 * @param string $username Username for the new permission
 	 * @param string $action Action for the new permission
 	 * @param string $target Target for the new permission

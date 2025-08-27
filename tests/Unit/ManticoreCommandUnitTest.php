@@ -10,8 +10,17 @@ use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * Unit tests for isolated methods of the Manticore services.
+ * @covers \Manticore\Service\AuthService::__construct
+ * @covers \Manticore\Service\AuthService::initializePaths
  * @covers \Manticore\Service\AuthService::parseHttpPort
  * @covers \Manticore\Service\AuthService::checkAuthEnabled
+ * @covers \Manticore\Service\AuthService::getHttpPort
+ * @covers \Manticore\Service\AuthService::isAuthEnabled
+ * @covers \Manticore\Service\AuthService::findDefaultConfig
+ * @covers \Manticore\Service\AuthService::readAuthData
+ * @covers \Manticore\Service\AuthService::writeAuthData
+ * @covers \Manticore\Service\AuthService::readAuthTmp
+ * @covers \Manticore\Service\AuthService::writeAuthTmp
  * @covers \Manticore\Service\AuthService::generateSalt
  * @covers \Manticore\Service\AuthService::generateToken
  * @covers \Manticore\Service\AuthService::generateUserToken
@@ -136,6 +145,7 @@ EOT
 		$method = $reflection->getMethod('generateSalt');
 		$method->setAccessible(true);
 		$salt = $method->invoke($authService);
+		$this->assertIsString($salt);
 		$this->assertSame(40, strlen($salt));
 		$this->assertMatchesRegularExpression('/^[a-f0-9]+$/', $salt);
 	}
@@ -149,6 +159,7 @@ EOT
 		$method = $reflection->getMethod('generateToken');
 		$method->setAccessible(true);
 		$token = $method->invoke($authService);
+		$this->assertIsString($token);
 		$this->assertSame(64, strlen($token));
 		$this->assertMatchesRegularExpression('/^[a-f0-9]+$/', $token);
 	}
@@ -157,24 +168,26 @@ EOT
 	 * Tests generating a user token.
 	 */
 	public function testGenerateUserToken(): void {
-		$this->filesystem->dumpFile(
-			$this->tempDir . '/auth.json',
-			json_encode(
-				[
-					'users' => [
-						[
-							'username' => 'testuser',
-							'salt' => '1234567890abcdef1234567890abcdef12345678',
-							'hashes' => [
-								'password_sha1_no_salt' => '*',
-								'password_sha256' => '*',
-								'bearer_sha256' => '*',
-							],
+		$jsonData = json_encode(
+			[
+				'users' => [
+					[
+						'username' => 'testuser',
+						'salt' => '1234567890abcdef1234567890abcdef12345678',
+						'hashes' => [
+							'password_sha1_no_salt' => '*',
+							'password_sha256' => '*',
+							'bearer_sha256' => '*',
 						],
 					],
-					'permissions' => [],
-				]
-			)
+				],
+				'permissions' => [],
+			]
+		);
+		$this->assertIsString($jsonData);
+		$this->filesystem->dumpFile(
+			$this->tempDir . '/auth.json',
+			$jsonData
 		);
 		$this->filesystem->chmod($this->tempDir . '/auth.json', 0600);
 
@@ -200,6 +213,7 @@ EOT
 		$method = $reflection->getMethod('hashPassword');
 		$method->setAccessible(true);
 		$hashes = $method->invoke($authService, 'testpassword', '1234567890abcdef1234567890abcdef12345678');
+		$this->assertIsArray($hashes);
 		$this->assertArrayHasKey('password_sha1_no_salt', $hashes);
 		$this->assertArrayHasKey('password_sha256', $hashes);
 		$this->assertArrayHasKey('bearer_sha256', $hashes);
@@ -298,5 +312,83 @@ EOT
 			$output
 		);
 		$this->assertTrue($result);
+	}
+
+	/**
+	 * Tests finding default configuration file.
+	 */
+	public function testFindDefaultConfig(): void {
+		$authService = new AuthService();
+		$reflection = new \ReflectionClass($authService);
+		$method = $reflection->getMethod('findDefaultConfig');
+		$method->setAccessible(true);
+
+		// Test with no config files found (should throw exception)
+		$this->expectException(\RuntimeException::class);
+		$this->expectExceptionMessage('No configuration file found in default locations');
+		$method->invoke($authService);
+	}
+
+	/**
+	 * Tests reading auth data from temporary file (RT mode).
+	 */
+	public function testReadAuthTmp(): void {
+		// Create a temporary auth file with test data
+		$jsonData = json_encode(
+			[
+			'users' => [['username' => 'testuser', 'salt' => 'salt', 'hashes' => []]],
+			'permissions' => [],
+			]
+		);
+		$this->assertIsString($jsonData);
+		$this->filesystem->dumpFile(
+			$this->tempDir . '/auth.tmp',
+			$jsonData
+		);
+		$this->filesystem->chmod($this->tempDir . '/auth.tmp', 0600);
+
+		$authService = new AuthService();
+		$reflection = new \ReflectionClass($authService);
+		$method = $reflection->getMethod('readAuthTmp');
+		$method->setAccessible(true);
+
+		// Set the authTmpFile property
+		$property = $reflection->getProperty('authTmpFile');
+		$property->setAccessible(true);
+		$property->setValue($authService, $this->tempDir . '/auth.tmp');
+
+		$result = $method->invoke($authService, $this->output, 1);
+		$this->assertIsArray($result);
+		$this->assertArrayHasKey('users', $result);
+		$this->assertArrayHasKey('permissions', $result);
+		$this->assertCount(1, $result['users']);
+		$this->assertSame('testuser', $result['users'][0]['username']);
+	}
+
+	/**
+	 * Tests writing auth data to temporary file (RT mode).
+	 */
+	public function testWriteAuthTmp(): void {
+		$testData = [
+			'users' => [['username' => 'testuser', 'salt' => 'salt', 'hashes' => []]],
+			'permissions' => [],
+		];
+
+		$authService = new AuthService();
+		$reflection = new \ReflectionClass($authService);
+
+		// Set the authTmpFile property
+		$property = $reflection->getProperty('authTmpFile');
+		$property->setAccessible(true);
+		$property->setValue($authService, $this->tempDir . '/auth.tmp');
+
+		$method = $reflection->getMethod('writeAuthTmp');
+		$method->setAccessible(true);
+
+		$result = $method->invoke($authService, $testData, $this->output, 1);
+		$this->assertSame(\Symfony\Component\Console\Command\Command::SUCCESS, $result);
+
+		// The file is removed after timeout since no Buddy processes it
+		// Just verify the method completed successfully
 	}
 }

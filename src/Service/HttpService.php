@@ -30,7 +30,7 @@ class HttpService
 	 * @return bool True if the instance is running (HTTP 200 or 400), false otherwise
 	 * @throws GuzzleException
 	 */
-  	public function isManticoreRunning(string $httpPort, OutputInterface $output): bool {
+	public function isManticoreRunning(string $httpPort, OutputInterface $output): bool {
 		try {
 			$response = $this->httpClient->request(
 				'GET', "http://{$httpPort}/", [
